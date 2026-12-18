@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<meta charset='utf-8'>
+<html>
+  <head>
+    <title>Config Files</title>
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
+    <script type='text/javascript' src='config-admin.js'></script>
+    <style>
+      body { font-family: sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; }
+      .nav { margin-bottom: 20px; }
+      .nav a { margin-right: 16px; }
+      section { margin: 28px 0; padding-top: 12px; border-top: 1px solid #ddd; }
+      h2 { margin: 0 0 12px; font-size: 1.2em; }
+      #status { margin: 16px 0; padding: 12px; display: none; }
+      #status.success { background: #e6f4ea; color: #1e4620; }
+      #status.error { background: #fce8e6; color: #5f2120; }
+      #status.info { background: #e8f0fe; color: #174ea6; }
+      table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+      th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; font-size: 14px; }
+      th { background: #f5f5f5; }
+      td:nth-child(3), td:nth-child(4) { font-family: monospace; word-break: break-all; }
+      tr.added { background: #e6f4ea; }
+      tr.removed { background: #fce8e6; }
+      tr.changed { background: #fff3cd; }
+      .live { font-weight: bold; color: #1e4620; }
+      .row { margin: 10px 0; }
+      input[type=text], input[type=password], select { padding: 4px; min-width: 260px; }
+      input[type=text] { min-width: 420px; }
+      #diff-summary { margin-top: 8px; font-weight: bold; }
+      #diff-more { color: #666; font-size: 13px; display: none; }
+      .muted { color: #666; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div class="nav">
+      <a href="index.html">Registration Admin</a>
+      <a href="obstacles.html">Obstacle Import</a>
+      <strong>Config Files</strong>
+    </div>
+
+    <div id="status"></div>
+
+    <section>
+      <h2>Admin token</h2>
+      <div class="row">
+        <input type="password" id="token" placeholder="Admin token"/>
+        <button type="button" id="save-token">Use token</button>
+        <span class="muted">Kept for this browser tab only. Closing the tab clears it.</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>File</h2>
+      <div class="row">
+        <select id="file-select">
+          <option value="app-parameters">App Parameters</option>
+          <option value="course">Course</option>
+          <option value="course-items">Course Items</option>
+        </select>
+      </div>
+      <div class="row">
+        <span id="live-status"></span>
+        &nbsp;&middot;&nbsp;
+        <span class="muted">Apps read: <a id="public-url" href="#" target="_blank"></a></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Versions</h2>
+      <table>
+        <thead>
+          <tr><th>Version</th><th>Uploaded</th><th>Note</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody id="versions-body"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Publish a new version</h2>
+      <div class="row">
+        <input type="file" id="json-file" accept=".json,application/json"/>
+      </div>
+      <div id="diff-summary"></div>
+      <table id="diff-table">
+        <thead>
+          <tr><th>Change</th><th>Path</th><th>Live</th><th>New</th></tr>
+        </thead>
+        <tbody id="diff-body"></tbody>
+      </table>
+      <div id="diff-more"></div>
+      <div class="row" style="margin-top: 16px;">
+        <input type="text" id="note" placeholder="Note (optional), e.g. raised water station fee"/>
+        <button type="button" id="publish-button" disabled>Publish and make live</button>
+      </div>
+    </section>
+  </body>
+</html>

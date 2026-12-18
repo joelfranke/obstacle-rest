@@ -24,6 +24,7 @@ var {counters} = require('./models/counters');
 var {dupeResults} = require('./models/duplicateresults');
 var {Scoring} = require('./models/scoring');
 var {teamScoring} = require('./models/teamscoring');
+var {configVersions} = require('./models/configVersions');
 //var {heats} = require('./models/heats');
 
 //end db models
@@ -116,6 +117,13 @@ registerLegacyRoutes(app, {
   registration,
   countObstacles,
   computeG8TotalsFromEvents,
+});
+
+// Config file hosting (App Parameters, Course, Course Items): public /config/* and admin /config-admin/*
+const registerConfigRoutes = require('./routes/configRoutes');
+registerConfigRoutes(app, {
+  checkAuth,
+  configVersions,
 });
 
 app.get('/health', (req, res) => {
