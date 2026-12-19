@@ -172,6 +172,9 @@ app.get('/health', (req, res) => {
 });
 
 // Scoring dashboards (before static so routes are not shadowed)
+app.get('/', (req, res) => {
+  res.redirect(302, '/scoring/realtime');
+});
 app.get('/scoring/realtime', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'server', 'reporting', 'scoring', 'realtime', 'index.html'));
 });
