@@ -83,6 +83,14 @@ module.exports = function registerAdminRoutes(app, deps) {
   const router = express.Router();
   const adminDir = path.join(__dirname, '..', '..', 'server', 'admin');
 
+  // Force HTTPS for /admin pages when behind a TLS-terminating proxy (e.g. Heroku)
+  router.use((req, res, next) => {
+    if (req.get('x-forwarded-proto') === 'http' && req.method === 'GET') {
+      return res.redirect(301, 'https://' + req.get('host') + req.originalUrl);
+    }
+    next();
+  });
+
   // Registration fields (gender, group, team) live on both the participant and the score record.
   // updateScore() only copies them when a score record is first created, so this copies them
   // across explicitly and then recalculates the score.

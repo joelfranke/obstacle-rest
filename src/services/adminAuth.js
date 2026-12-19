@@ -92,9 +92,9 @@ function safeStringEqual(a, b) {
 }
 
 function buildCookieHeader(value, maxAgeSeconds, req) {
-  const isHttps =
-    process.env.NODE_ENV === 'production' ||
-    (req && (req.secure || req.get('x-forwarded-proto') === 'https'));
+  const isHttps = Boolean(
+    req && (req.secure || req.get('x-forwarded-proto') === 'https')
+  );
   const parts = [
     COOKIE_NAME + '=' + encodeURIComponent(value),
     'Path=/',
