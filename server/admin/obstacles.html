@@ -1,48 +1,684 @@
 <!DOCTYPE html>
-<meta charset='utf-8'>
-<html>
-  <head>
-    <link rel="shortcut icon" href="https://static.wixstatic.com/media/31b0eb_50b696c341a04b4796f8bdf45cc48e24.jpeg/v1/fill/w_32%2Ch_32%2Clg_1%2Cusm_0.66_1.00_0.01/31b0eb_50b696c341a04b4796f8bdf45cc48e24.jpeg" type="image/png"/>
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
-    <script src="https://cdn.datatables.net/1.10.16/js/jquery.dataTables.min.js"></script>
-    <link rel='stylesheet' href='https://cdn.datatables.net/1.10.16/css/jquery.dataTables.min.css'>
-    <script type='text/javascript' src='obstacle-import.js'></script>
-    <style>
-      body { font-family: sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; }
-      .nav { margin-bottom: 20px; }
-      .nav a { margin-right: 16px; }
-      #status { margin: 16px 0; padding: 12px; display: none; }
-      #status.success { background: #e6f4ea; color: #1e4620; }
-      #status.error { background: #fce8e6; color: #5f2120; }
-      #status.info { background: #e8f0fe; color: #174ea6; }
-      .upload-row { margin: 20px 0; }
-      .changed { background-color: #fff3cd; }
-      .new { background-color: #e6f4ea; }
-      .unchanged { color: #666; }
-    </style>
-  </head>
-  <body>
-    <img alt="" src="https://static.wixstatic.com/media/31b0eb_897c23eccf174cc0b77f617aaf0ba9c3.png/v1/fill/w_167,h_105,al_c,usm_0.66_1.00_0.01/31b0eb_897c23eccf174cc0b77f617aaf0ba9c3.png" style="width: 167px; height: 105px; object-fit: cover; display: block; margin: 0 auto 20px;">
-
-    <div class="nav">
-      <a href="index.html">Registration Admin</a>
-      <strong>Obstacle Import</strong>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Obstacles &amp; Course Map — Goliathon Admin</title>
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <style>
+    .obst-layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .obst-layout { grid-template-columns: 1fr; }
+    }
+    .obst-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 75vh;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .obst-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .obst-item:hover { border-color: var(--border-strong); background: var(--surface-alt); }
+    .obst-item.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .obst-item.dragging { opacity: 0.45; }
+    .obst-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--nav-bg);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .obst-item.selected .obst-num { background: var(--accent); }
+    .obst-info { flex: 1; min-width: 0; }
+    .obst-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .obst-sub { font-size: 12px; color: var(--text-muted); }
+    .obst-move { display: flex; flex-direction: column; gap: 2px; }
+    .obst-move button {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 4px;
+      width: 24px;
+      height: 20px;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0;
+      line-height: 1;
+    }
+    .obst-move button:hover:not(:disabled) { background: var(--surface-alt); border-color: var(--border-strong); }
+    .obst-move button:disabled { opacity: 0.35; cursor: not-allowed; }
+    #obst-map {
+      width: 100%;
+      height: 360px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      margin-top: 8px;
+      z-index: 1;
+    }
+    .map-pin {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: #005b71;
+      color: #fff;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .map-pin.active {
+      background: #c69c6d;
+      color: #1a1a1a;
+      transform: scale(1.18);
+    }
+  </style>
+</head>
+<body>
+  <main class="admin-main">
+    <div class="page-header">
+      <div>
+        <h1>Obstacles &amp; Course Map</h1>
+        <p>Drag to reorder obstacles, edit details, and place pins on the map.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn" id="add-obst-btn">+ Add Obstacle</button>
+        <button type="button" class="btn btn-primary" id="save-all-btn" disabled>Review &amp; Save</button>
+      </div>
     </div>
 
-    <p>Upload an obstacle JSON file to update <code>sequence</code>, <code>coordinate</code>, <code>rules</code>, <code>obstacleDescription</code>, and <code>recordable</code> in the database. Obstacles are matched by <code>name</code>; new obstacles are added automatically.</p>
-
-    <div class="upload-row">
-      <input type="file" id="json-file" accept=".json,application/json"/>
-      <button type="button" id="previewButton" disabled>Preview Changes</button>
-      <button type="button" id="applyButton" disabled>Apply Updates</button>
+    <div id="unsaved-banner" class="banner banner-warn" style="display:none;">
+      <span>You have unsaved obstacle changes.</span>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-sm" id="discard-btn">Discard</button>
+        <button type="button" class="btn btn-primary btn-sm" id="banner-save-btn">Review &amp; Save</button>
+      </div>
     </div>
 
-    <div id="status"></div>
-
-    <div id="summary" style="display:none; margin-bottom: 16px;"></div>
-
-    <div id="datatable">
-      <table id="preview-table" class="display" width="100%"></table>
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="editor">Visual Editor</button>
+      <button type="button" class="tab-btn" data-tab="import">Advanced: Import JSON</button>
     </div>
-  </body>
+
+    <div id="tab-editor">
+      <div class="obst-layout">
+        <div class="card" style="padding: 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <strong style="font-size:14px;">Course Order (<span id="obst-count">0</span>)</strong>
+            <span style="font-size:12px; color:var(--text-subtle);">Drag or use arrows</span>
+          </div>
+          <div class="obst-list" id="obst-list"></div>
+        </div>
+
+        <div class="card" id="editor-panel">
+          <div id="editor-empty" class="empty-state">Select an obstacle on the left to edit it.</div>
+          <div id="editor-form" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+              <h2 class="card-title" style="margin:0;" id="editor-title">Edit Obstacle</h2>
+              <button type="button" class="btn btn-danger btn-sm" id="delete-obst-btn">Delete Obstacle</button>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="f-name">Obstacle Name</label>
+                <input id="f-name" type="text" placeholder="e.g. Arachnophobia">
+              </div>
+              <div class="field" style="max-width: 140px;">
+                <label for="f-seq">Course Order #</label>
+                <input id="f-seq" type="number" min="1">
+              </div>
+              <div class="field" style="max-width: 160px;">
+                <label for="f-attempts">Attempts Allowed</label>
+                <input id="f-attempts" type="number" min="1" value="1">
+              </div>
+              <div class="field field-checkbox">
+                <input id="f-scored" type="checkbox">
+                <label for="f-scored" style="margin:0; color:var(--text);">Counts toward score</label>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-top: 14px;">
+              <div class="field">
+                <label for="f-sponsor">Sponsor (optional)</label>
+                <input id="f-sponsor" type="text" placeholder="Sponsor name">
+              </div>
+              <div class="field">
+                <label for="f-version">Version (optional)</label>
+                <input id="f-version" type="text" placeholder="e.g. 2.0">
+              </div>
+            </div>
+
+            <div class="field" style="margin-top: 14px;">
+              <label for="f-desc">Description</label>
+              <textarea id="f-desc" placeholder="Short description shown to athletes"></textarea>
+            </div>
+
+            <div class="field" style="margin-top: 14px;">
+              <label for="f-rules">Rules</label>
+              <textarea id="f-rules" placeholder="Obstacle rules"></textarea>
+            </div>
+
+            <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
+              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+                <div>
+                  <strong style="font-size:15px;">Map Location</strong>
+                  <div style="font-size:12px; color:var(--text-muted);">Click the map, drag the orange pin, or use your phone's GPS.</div>
+                </div>
+                <button type="button" class="btn btn-sm" id="locate-me-btn">Use My Current Location</button>
+              </div>
+
+              <div class="form-grid" style="margin-top: 10px;">
+                <div class="field">
+                  <label for="f-lat">Latitude</label>
+                  <input id="f-lat" type="number" step="0.000001" placeholder="39.715280">
+                </div>
+                <div class="field">
+                  <label for="f-lng">Longitude</label>
+                  <input id="f-lng" type="number" step="0.000001" placeholder="-75.208340">
+                </div>
+              </div>
+
+              <div id="obst-map"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-import" style="display:none;">
+      <div class="card">
+        <h2 class="card-title">Import Obstacles from JSON</h2>
+        <p style="color:var(--text-muted); margin-top:0;">Upload an obstacle JSON file containing an <span class="mono">obstacle</span> array to bulk-update or add obstacles by name.</p>
+        <div class="search-bar">
+          <div class="field">
+            <label for="import-file">JSON File</label>
+            <input type="file" id="import-file" accept=".json,application/json">
+          </div>
+          <button type="button" class="btn btn-primary" id="import-apply-btn" disabled>Apply Import</button>
+        </div>
+        <div id="import-status" style="margin-top: 12px; font-size: 14px;"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/admin/assets/admin.js"></script>
+  <script>
+    (function () {
+      Admin.renderHeader('obstacles');
+
+      const DEFAULT_CENTER = [39.7145, -75.2065]; // Mullica Hill, NJ (Goliathon course)
+      let originalSnapshot = [];
+      let items = [];
+      let selectedIdx = -1;
+      let dirty = false;
+      let map = null;
+      let markers = [];
+      let dragIdx = null;
+      let uploadedJson = null;
+
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function markDirty(isDirty) {
+        dirty = isDirty;
+        document.getElementById('unsaved-banner').style.display = dirty ? 'flex' : 'none';
+        document.getElementById('save-all-btn').disabled = !dirty;
+      }
+
+      function initMap() {
+        if (map) return;
+        map = L.map('obst-map').setView(DEFAULT_CENTER, 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors',
+        }).addTo(map);
+
+        map.on('click', function (e) {
+          if (selectedIdx < 0 || !items[selectedIdx]) return;
+          const lat = Number(e.latlng.lat.toFixed(6));
+          const lng = Number(e.latlng.lng.toFixed(6));
+          // Stored as [longitude, latitude]
+          items[selectedIdx].coordinate = [lng, lat];
+          document.getElementById('f-lat').value = lat;
+          document.getElementById('f-lng').value = lng;
+          markDirty(true);
+          renderMarkers();
+        });
+      }
+
+      function renderMarkers() {
+        if (!map) return;
+        markers.forEach(function (m) { map.removeLayer(m); });
+        markers = [];
+
+        const bounds = [];
+        items.forEach(function (o, idx) {
+          if (!Array.isArray(o.coordinate) || o.coordinate.length !== 2) return;
+          const lng = Number(o.coordinate[0]);
+          const lat = Number(o.coordinate[1]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+          const isSelected = idx === selectedIdx;
+          const label = o.sequence != null ? String(o.sequence) : '•';
+          const icon = L.divIcon({
+            className: '',
+            html: '<div class="map-pin' + (isSelected ? ' active' : '') + '">' + Admin.escapeHtml(label) + '</div>',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14],
+          });
+
+          const marker = L.marker([lat, lng], { icon: icon, draggable: isSelected }).addTo(map);
+          marker.bindTooltip((o.sequence != null ? o.sequence + '. ' : '') + o.name);
+          marker.on('click', function () {
+            selectObstacle(idx);
+          });
+          if (isSelected) {
+            marker.on('dragend', function (ev) {
+              const pos = ev.target.getLatLng();
+              const newLat = Number(pos.lat.toFixed(6));
+              const newLng = Number(pos.lng.toFixed(6));
+              items[idx].coordinate = [newLng, newLat];
+              document.getElementById('f-lat').value = newLat;
+              document.getElementById('f-lng').value = newLng;
+              markDirty(true);
+            });
+          }
+          markers.push(marker);
+          bounds.push([lat, lng]);
+        });
+
+        if (selectedIdx >= 0 && items[selectedIdx] && Array.isArray(items[selectedIdx].coordinate)) {
+          const c = items[selectedIdx].coordinate;
+          map.panTo([Number(c[1]), Number(c[0])]);
+        } else if (bounds.length > 0 && !map._fittedOnce) {
+          map.fitBounds(bounds, { padding: [30, 30] });
+          map._fittedOnce = true;
+        }
+      }
+
+      function renderList() {
+        const listEl = document.getElementById('obst-list');
+        document.getElementById('obst-count').textContent = items.length;
+
+        listEl.innerHTML = items.map(function (o, idx) {
+          const num = o.sequence != null ? o.sequence : '—';
+          const hasPin = Array.isArray(o.coordinate) && o.coordinate.length === 2;
+          const meta = (o.scored ? 'Scored' : 'Unscored') + (hasPin ? ' · Mapped' : ' · No pin');
+          return (
+            '<div class="obst-item' + (idx === selectedIdx ? ' selected' : '') + '" draggable="true" data-idx="' + idx + '">' +
+              '<div class="obst-num">' + Admin.escapeHtml(num) + '</div>' +
+              '<div class="obst-info">' +
+                '<div class="obst-name">' + Admin.escapeHtml(o.name || '(Unnamed)') + '</div>' +
+                '<div class="obst-sub">' + meta + '</div>' +
+              '</div>' +
+              '<div class="obst-move">' +
+                '<button type="button" data-move-up="' + idx + '"' + (idx === 0 ? ' disabled' : '') + ' title="Move up">&#9650;</button>' +
+                '<button type="button" data-move-down="' + idx + '"' + (idx === items.length - 1 ? ' disabled' : '') + ' title="Move down">&#9660;</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        listEl.querySelectorAll('.obst-item').forEach(function (el) {
+          const idx = Number(el.dataset.idx);
+          el.addEventListener('click', function (e) {
+            if (e.target.closest('.obst-move')) return;
+            selectObstacle(idx);
+          });
+          el.addEventListener('dragstart', function () {
+            dragIdx = idx;
+            el.classList.add('dragging');
+          });
+          el.addEventListener('dragend', function () {
+            el.classList.remove('dragging');
+            dragIdx = null;
+          });
+          el.addEventListener('dragover', function (e) {
+            e.preventDefault();
+          });
+          el.addEventListener('drop', function (e) {
+            e.preventDefault();
+            if (dragIdx === null || dragIdx === idx) return;
+            reorderObstacle(dragIdx, idx);
+          });
+        });
+
+        listEl.querySelectorAll('[data-move-up]').forEach(function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const i = Number(btn.dataset.moveUp);
+            if (i > 0) reorderObstacle(i, i - 1);
+          });
+        });
+        listEl.querySelectorAll('[data-move-down]').forEach(function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const i = Number(btn.dataset.moveDown);
+            if (i < items.length - 1) reorderObstacle(i, i + 1);
+          });
+        });
+      }
+
+      function reorderObstacle(fromIdx, toIdx) {
+        const moved = items.splice(fromIdx, 1)[0];
+        items.splice(toIdx, 0, moved);
+        // Recalculate sequence numbers 1..N for items in order
+        items.forEach(function (o, i) {
+          o.sequence = i + 1;
+        });
+        selectedIdx = toIdx;
+        markDirty(true);
+        renderList();
+        populateForm();
+        renderMarkers();
+      }
+
+      function selectObstacle(idx) {
+        selectedIdx = idx;
+        renderList();
+        populateForm();
+        initMap();
+        setTimeout(function () {
+          map.invalidateSize();
+          renderMarkers();
+        }, 50);
+      }
+
+      function populateForm() {
+        const emptyEl = document.getElementById('editor-empty');
+        const formEl = document.getElementById('editor-form');
+        if (selectedIdx < 0 || !items[selectedIdx]) {
+          emptyEl.style.display = 'block';
+          formEl.style.display = 'none';
+          return;
+        }
+        emptyEl.style.display = 'none';
+        formEl.style.display = 'block';
+        const o = items[selectedIdx];
+        document.getElementById('editor-title').textContent = o.name || 'New Obstacle';
+        document.getElementById('f-name').value = o.name || '';
+        document.getElementById('f-seq').value = o.sequence != null ? o.sequence : '';
+        document.getElementById('f-attempts').value = o.attemptsAllowed || 1;
+        document.getElementById('f-scored').checked = Boolean(o.scored);
+        document.getElementById('f-sponsor').value = o.sponsor || '';
+        document.getElementById('f-version').value = o.version || '';
+        document.getElementById('f-desc').value = o.description || '';
+        document.getElementById('f-rules').value = o.rules || '';
+        if (Array.isArray(o.coordinate) && o.coordinate.length === 2) {
+          document.getElementById('f-lng').value = o.coordinate[0];
+          document.getElementById('f-lat').value = o.coordinate[1];
+        } else {
+          document.getElementById('f-lng').value = '';
+          document.getElementById('f-lat').value = '';
+        }
+      }
+
+      function bindFormInputs() {
+        const sync = function () {
+          if (selectedIdx < 0 || !items[selectedIdx]) return;
+          const o = items[selectedIdx];
+          o.name = document.getElementById('f-name').value;
+          const seqVal = document.getElementById('f-seq').value;
+          o.sequence = seqVal === '' ? null : Number(seqVal);
+          o.attemptsAllowed = Number(document.getElementById('f-attempts').value) || 1;
+          o.scored = document.getElementById('f-scored').checked;
+          o.sponsor = document.getElementById('f-sponsor').value;
+          o.version = document.getElementById('f-version').value;
+          o.description = document.getElementById('f-desc').value;
+          o.rules = document.getElementById('f-rules').value;
+
+          const latStr = document.getElementById('f-lat').value;
+          const lngStr = document.getElementById('f-lng').value;
+          if (latStr !== '' && lngStr !== '') {
+            o.coordinate = [Number(lngStr), Number(latStr)];
+          } else {
+            o.coordinate = null;
+          }
+
+          document.getElementById('editor-title').textContent = o.name || 'New Obstacle';
+          markDirty(true);
+          renderList();
+          renderMarkers();
+        };
+
+        ['f-name', 'f-seq', 'f-attempts', 'f-scored', 'f-sponsor', 'f-version', 'f-desc', 'f-rules', 'f-lat', 'f-lng']
+          .forEach(function (id) {
+            const el = document.getElementById(id);
+            el.addEventListener('input', sync);
+            el.addEventListener('change', sync);
+          });
+      }
+
+      async function loadObstacles() {
+        try {
+          const data = await Admin.api('GET', '/admin/api/obstacles');
+          items = data.obstacles || [];
+          originalSnapshot = clone(items);
+          markDirty(false);
+          renderList();
+          if (items.length > 0) {
+            selectObstacle(0);
+          } else {
+            selectedIdx = -1;
+            populateForm();
+          }
+        } catch (err) {
+          Admin.toast(err.message || 'Failed to load obstacles.', 'error');
+        }
+      }
+
+      function openReviewAndSave() {
+        const origById = {};
+        originalSnapshot.forEach(function (o) { if (o._id) origById[o._id] = o; });
+        const summary = [];
+        items.forEach(function (o) {
+          if (!o._id) {
+            summary.push('<li><strong>Add:</strong> ' + Admin.escapeHtml(o.name || '(Unnamed)') + ' (#' + Admin.escapeHtml(o.sequence ?? '—') + ')</li>');
+          } else {
+            const prev = origById[o._id];
+            if (prev && JSON.stringify(prev) !== JSON.stringify(o)) {
+              summary.push('<li><strong>Update:</strong> ' + Admin.escapeHtml(o.name) + ' (#' + Admin.escapeHtml(o.sequence ?? '—') + ')</li>');
+            }
+          }
+        });
+
+        const body = summary.length > 0
+          ? '<p style="margin-top:0;">The following obstacles will be saved:</p><ul style="padding-left:20px;">' + summary.join('') + '</ul>'
+          : '<p style="margin-top:0;">Save obstacle list?</p>';
+        const footer =
+          '<button type="button" class="btn" onclick="Admin.closeModal()">Cancel</button>' +
+          '<button type="button" class="btn btn-primary" id="confirm-save-obst">Save All Changes</button>';
+
+        Admin.openModal('Review & Save Obstacles', body, footer);
+
+        document.getElementById('confirm-save-obst').addEventListener('click', async function () {
+          const btn = this;
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          try {
+            const res = await Admin.api('PUT', '/admin/api/obstacles', { obstacles: items });
+            items = res.obstacles || items;
+            originalSnapshot = clone(items);
+            markDirty(false);
+            Admin.closeModal();
+            Admin.toast('Obstacles saved.', 'success');
+            renderList();
+            populateForm();
+            renderMarkers();
+          } catch (err) {
+            Admin.toast(err.message || 'Save failed.', 'error');
+            btn.disabled = false;
+            btn.textContent = 'Save All Changes';
+          }
+        });
+      }
+
+      document.getElementById('save-all-btn').addEventListener('click', openReviewAndSave);
+      document.getElementById('banner-save-btn').addEventListener('click', openReviewAndSave);
+      document.getElementById('discard-btn').addEventListener('click', function () {
+        if (!confirm('Discard all unsaved changes?')) return;
+        items = clone(originalSnapshot);
+        markDirty(false);
+        renderList();
+        if (selectedIdx >= items.length) selectedIdx = items.length - 1;
+        populateForm();
+        renderMarkers();
+      });
+
+      document.getElementById('add-obst-btn').addEventListener('click', function () {
+        const nextSeq = items.length + 1;
+        items.push({
+          _id: null,
+          sequence: nextSeq,
+          name: 'New Obstacle ' + nextSeq,
+          version: '',
+          attemptsAllowed: 1,
+          description: '',
+          rules: '',
+          scored: true,
+          sponsor: '',
+          coordinate: null,
+        });
+        markDirty(true);
+        selectObstacle(items.length - 1);
+        document.getElementById('f-name').focus();
+      });
+
+      document.getElementById('delete-obst-btn').addEventListener('click', async function () {
+        if (selectedIdx < 0 || !items[selectedIdx]) return;
+        const o = items[selectedIdx];
+        if (!confirm('Delete obstacle "' + (o.name || 'Unnamed') + '"?')) return;
+        if (o._id) {
+          try {
+            await Admin.api('DELETE', '/admin/api/obstacles/' + encodeURIComponent(o._id));
+            Admin.toast('Obstacle deleted.', 'success');
+          } catch (err) {
+            Admin.toast(err.message || 'Delete failed.', 'error');
+            return;
+          }
+        }
+        items.splice(selectedIdx, 1);
+        originalSnapshot = originalSnapshot.filter(function (x) { return x._id !== o._id; });
+        selectedIdx = items.length > 0 ? Math.min(selectedIdx, items.length - 1) : -1;
+        renderList();
+        populateForm();
+        renderMarkers();
+      });
+
+      document.getElementById('locate-me-btn').addEventListener('click', function () {
+        if (selectedIdx < 0 || !items[selectedIdx]) return;
+        if (!navigator.geolocation) {
+          Admin.toast('Geolocation is not supported by this browser.', 'error');
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          function (pos) {
+            const lat = Number(pos.coords.latitude.toFixed(6));
+            const lng = Number(pos.coords.longitude.toFixed(6));
+            items[selectedIdx].coordinate = [lng, lat];
+            document.getElementById('f-lat').value = lat;
+            document.getElementById('f-lng').value = lng;
+            markDirty(true);
+            renderMarkers();
+            Admin.toast('Location updated from GPS.', 'success');
+          },
+          function (err) {
+            Admin.toast('Could not get location: ' + err.message, 'error');
+          },
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          const tab = btn.dataset.tab;
+          document.getElementById('tab-editor').style.display = tab === 'editor' ? 'block' : 'none';
+          document.getElementById('tab-import').style.display = tab === 'import' ? 'block' : 'none';
+          if (tab === 'editor' && map) {
+            setTimeout(function () { map.invalidateSize(); }, 50);
+          }
+        });
+      });
+
+      // JSON Import tab
+      document.getElementById('import-file').addEventListener('change', function (e) {
+        const file = e.target.files[0];
+        uploadedJson = null;
+        document.getElementById('import-apply-btn').disabled = true;
+        document.getElementById('import-status').textContent = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (!Array.isArray(parsed.obstacle)) {
+              document.getElementById('import-status').textContent = 'JSON must contain an "obstacle" array.';
+              return;
+            }
+            uploadedJson = parsed.obstacle;
+            document.getElementById('import-status').textContent = 'Loaded ' + uploadedJson.length + ' obstacles. Ready to import.';
+            document.getElementById('import-apply-btn').disabled = false;
+          } catch (err) {
+            document.getElementById('import-status').textContent = 'Invalid JSON: ' + err.message;
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('import-apply-btn').addEventListener('click', async function () {
+        if (!uploadedJson) return;
+        if (!confirm('Import ' + uploadedJson.length + ' obstacles into the database?')) return;
+        const btn = this;
+        btn.disabled = true;
+        try {
+          const res = await Admin.api('POST', '/admin/api/obstacles/import', { obstacle: uploadedJson });
+          const counts = { added: 0, updated: 0, unchanged: 0 };
+          (res.results || []).forEach(function (r) {
+            if (r.status === 'added') counts.added++;
+            else if (r.status === 'updated') counts.updated++;
+            else counts.unchanged++;
+          });
+          Admin.toast('Import complete: ' + counts.updated + ' updated, ' + counts.added + ' added.', 'success');
+          document.getElementById('import-status').textContent =
+            'Done: ' + counts.updated + ' updated, ' + counts.added + ' added, ' + counts.unchanged + ' unchanged.';
+          loadObstacles();
+        } catch (err) {
+          Admin.toast(err.message || 'Import failed.', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      bindFormInputs();
+      loadObstacles();
+    })();
+  </script>
+</body>
 </html>

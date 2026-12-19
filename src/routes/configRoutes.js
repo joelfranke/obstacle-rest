@@ -40,6 +40,7 @@ function handle(fn) {
 
 module.exports = function registerConfigRoutes(app, deps) {
   var checkAuth = deps.checkAuth;
+  var requireAdminApi = deps.requireAdminApi;
   var configVersions = deps.configVersions;
 
   // Makes one version live. The partial unique index allows only one live version per file,
@@ -68,22 +69,29 @@ module.exports = function registerConfigRoutes(app, deps) {
     }));
   });
 
-  // Admin endpoints. Every request must send the admin token in the `k` header.
-  app.use('/config-admin', async function (req, res, next) {
-    try {
-      var token = req.get('k');
-      var allowed = token ? await checkAuth(token) : false;
-      if (!allowed) {
-        return res.status(401).send({ message: 'Invalid or missing token.' });
-      }
-      next();
-    } catch (e) {
-      console.log('Config auth check failed:', e);
-      res.status(500).send({ message: 'Something went wrong. Check the server logs.' });
-    }
-  });
+  // Admin endpoints. Mounted at both /admin/api/config and /config-admin (legacy alias).
+  var express = require('express');
+  var configAdminRouter = express.Router();
 
-  app.get('/config-admin/:slug', handle(async function (req, res) {
+  if (requireAdminApi) {
+    configAdminRouter.use(requireAdminApi);
+  } else {
+    configAdminRouter.use(async function (req, res, next) {
+      try {
+        var token = req.get('k');
+        var allowed = token ? await checkAuth(token) : false;
+        if (!allowed) {
+          return res.status(401).send({ message: 'Invalid or missing token.' });
+        }
+        next();
+      } catch (e) {
+        console.log('Config auth check failed:', e);
+        res.status(500).send({ message: 'Something went wrong. Check the server logs.' });
+      }
+    });
+  }
+
+  configAdminRouter.get('/:slug', handle(async function (req, res) {
     var slug = req.params.slug;
     if (!isKnownSlug(slug)) {
       return res.status(404).send({ message: 'Unknown config file.' });
@@ -101,7 +109,7 @@ module.exports = function registerConfigRoutes(app, deps) {
     });
   }));
 
-  app.get('/config-admin/:slug/versions/:version', handle(async function (req, res) {
+  configAdminRouter.get('/:slug/versions/:version', handle(async function (req, res) {
     var slug = req.params.slug;
     var version = parseVersion(req.params.version);
     if (!isKnownSlug(slug) || version === null) {
@@ -122,7 +130,7 @@ module.exports = function registerConfigRoutes(app, deps) {
   }));
 
   // Validates an upload and reports whether it differs from the live version. Saves nothing.
-  app.post('/config-admin/:slug/check', handle(async function (req, res) {
+  configAdminRouter.post('/:slug/check', handle(async function (req, res) {
     var slug = req.params.slug;
     if (!isKnownSlug(slug)) {
       return res.status(404).send({ message: 'Unknown config file.' });
@@ -141,7 +149,7 @@ module.exports = function registerConfigRoutes(app, deps) {
   }));
 
   // Saves an upload as the next version and makes it live.
-  app.post('/config-admin/:slug/versions', handle(async function (req, res) {
+  configAdminRouter.post('/:slug/versions', handle(async function (req, res) {
     var slug = req.params.slug;
     if (!isKnownSlug(slug)) {
       return res.status(404).send({ message: 'Unknown config file.' });
@@ -184,7 +192,7 @@ module.exports = function registerConfigRoutes(app, deps) {
   }));
 
   // Makes an existing version live again. This is how rollback works.
-  app.post('/config-admin/:slug/versions/:version/activate', handle(async function (req, res) {
+  configAdminRouter.post('/:slug/versions/:version/activate', handle(async function (req, res) {
     var slug = req.params.slug;
     var version = parseVersion(req.params.version);
     if (!isKnownSlug(slug) || version === null) {
@@ -200,4 +208,7 @@ module.exports = function registerConfigRoutes(app, deps) {
     await makeLive(slug, version);
     res.json({ status: 'activated', version: version });
   }));
+
+  app.use('/admin/api/config', configAdminRouter);
+  app.use('/config-admin', configAdminRouter);
 };

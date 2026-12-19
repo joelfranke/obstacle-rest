@@ -37,6 +37,7 @@ var invalidToken = ({message: "Invalid or missing token."});
 // Services (structure-only refactor; preserve legacy logic).
 const createScoringService = require('./services/scoringService');
 const createAuthService = require('./services/authService');
+const createAdminAuth = require('./services/adminAuth');
 const createEventService = require('./services/eventService');
 const createTimingService = require('./services/timingService');
 const createRegistrationService = require('./services/registrationService');
@@ -54,6 +55,10 @@ var authService = createAuthService({
   counters,
 });
 var { checkAuth, getNextSequence, getPerson } = authService;
+
+var adminAuth = createAdminAuth({
+  checkAuth,
+});
 
 var eventService = createEventService({
   Participant,
@@ -98,7 +103,7 @@ app.use(compression());
 
 // Register legacy route handlers in a separate module (structure-only refactor).
 const registerLegacyRoutes = require('./routes/legacyRoutes');
-registerLegacyRoutes(app, {
+const legacyHandlers = registerLegacyRoutes(app, {
   timeDate,
   Participant,
   eventResults,
@@ -110,6 +115,8 @@ registerLegacyRoutes(app, {
   status404,
   invalidToken,
   checkAuth,
+  requireAdminApi: adminAuth.requireAdminApi,
+  isAdminRequest: adminAuth.isAdminRequest,
   updateScore,
   getPerson,
   logEvent,
@@ -119,11 +126,27 @@ registerLegacyRoutes(app, {
   computeG8TotalsFromEvents,
 });
 
-// Config file hosting (App Parameters, Course, Course Items): public /config/* and admin /config-admin/*
+// Config file hosting (App Parameters, Course, Course Items): public /config/* and admin /admin/api/config/* (+ /config-admin/*)
 const registerConfigRoutes = require('./routes/configRoutes');
 registerConfigRoutes(app, {
   checkAuth,
+  requireAdminApi: adminAuth.requireAdminApi,
   configVersions,
+});
+
+// Admin UI pages (/admin/*) and admin API (/admin/api/*)
+const registerAdminRoutes = require('./routes/adminRoutes');
+registerAdminRoutes(app, {
+  adminAuth,
+  Participant,
+  eventResults,
+  obstacles,
+  Scoring,
+  teamScoring,
+  timeDate,
+  updateScore,
+  countObstacles,
+  importObstaclesHandler: legacyHandlers.importObstaclesHandler,
 });
 
 app.get('/health', (req, res) => {
@@ -161,21 +184,6 @@ app.use('/', express.static(path.join(__dirname, '..', 'server', 'reporting')))
 
 // Binds the root directory to display html individual results page
 app.use('/individual', express.static(path.join(__dirname, '..', 'server', 'individual')))
-
-// Binds the root directory to display html admin page
-app.use('/admin', express.static(path.join(__dirname, '..', 'server', 'admin')))
-
-// Binds the root directory to display html admin page
-app.use('/update-reg', express.static(path.join(__dirname, '..', 'server', 'registrationupdate')))
-
-// Binds the root directory to display html admin page
-app.use('/scoringadmin', express.static(path.join(__dirname, '..', 'server', 'scoringadmin')))
-
-// Binds the root directory to display html admin page
-app.use('/update-score', express.static(path.join(__dirname, '..', 'server', 'scoringupdate')))
-
-// Binds the root directory to display html admin page
-app.use('/update-group', express.static(path.join(__dirname, '..', 'server', 'groupupdate')))
 
 
 

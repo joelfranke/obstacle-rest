@@ -1,97 +1,283 @@
 <!DOCTYPE html>
-<meta charset='utf-8'>
-<html>
-  <head>
-    <title>Config Files</title>
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
-    <script type='text/javascript' src='config-admin.js'></script>
-    <style>
-      body { font-family: sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; }
-      .nav { margin-bottom: 20px; }
-      .nav a { margin-right: 16px; }
-      section { margin: 28px 0; padding-top: 12px; border-top: 1px solid #ddd; }
-      h2 { margin: 0 0 12px; font-size: 1.2em; }
-      #status { margin: 16px 0; padding: 12px; display: none; }
-      #status.success { background: #e6f4ea; color: #1e4620; }
-      #status.error { background: #fce8e6; color: #5f2120; }
-      #status.info { background: #e8f0fe; color: #174ea6; }
-      table { border-collapse: collapse; width: 100%; margin-top: 8px; }
-      th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; font-size: 14px; }
-      th { background: #f5f5f5; }
-      td:nth-child(3), td:nth-child(4) { font-family: monospace; word-break: break-all; }
-      tr.added { background: #e6f4ea; }
-      tr.removed { background: #fce8e6; }
-      tr.changed { background: #fff3cd; }
-      .live { font-weight: bold; color: #1e4620; }
-      .row { margin: 10px 0; }
-      input[type=text], input[type=password], select { padding: 4px; min-width: 260px; }
-      input[type=text] { min-width: 420px; }
-      #diff-summary { margin-top: 8px; font-weight: bold; }
-      #diff-more { color: #666; font-size: 13px; display: none; }
-      .muted { color: #666; font-size: 13px; }
-    </style>
-  </head>
-  <body>
-    <div class="nav">
-      <a href="index.html">Registration Admin</a>
-      <a href="obstacles.html">Obstacle Import</a>
-      <strong>Config Files</strong>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Config Files — Goliathon Admin</title>
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+</head>
+<body>
+  <main class="admin-main">
+    <div class="page-header">
+      <div>
+        <h1>Config Files</h1>
+        <p>Publish versioned JSON files downloaded by the mobile apps, or roll back to any prior version.</p>
+      </div>
     </div>
 
-    <div id="status"></div>
+    <div class="card">
+      <div class="search-bar">
+        <div class="field" style="max-width: 300px;">
+          <label for="file-select">Config File</label>
+          <select id="file-select">
+            <option value="app-parameters">App Parameters</option>
+            <option value="course">Course</option>
+            <option value="course-items">Course Items</option>
+          </select>
+        </div>
+        <div style="padding-bottom: 8px; font-size: 14px;">
+          <span id="live-status" class="badge badge-muted">Loading...</span>
+          <span style="margin-left: 12px; color: var(--text-muted);">
+            Apps read: <a id="public-url" href="#" target="_blank" class="mono"></a>
+          </span>
+        </div>
+      </div>
+    </div>
 
-    <section>
-      <h2>Admin token</h2>
-      <div class="row">
-        <input type="password" id="token" placeholder="Admin token"/>
-        <button type="button" id="save-token">Use token</button>
-        <span class="muted">Kept for this browser tab only. Closing the tab clears it.</span>
+    <div class="card">
+      <h2 class="card-title">Version History</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Version</th>
+              <th>Uploaded</th>
+              <th>Note</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="versions-body"></tbody>
+        </table>
       </div>
-    </section>
+    </div>
 
-    <section>
-      <h2>File</h2>
-      <div class="row">
-        <select id="file-select">
-          <option value="app-parameters">App Parameters</option>
-          <option value="course">Course</option>
-          <option value="course-items">Course Items</option>
-        </select>
+    <div class="card">
+      <h2 class="card-title">Publish a New Version</h2>
+      <div class="field" style="margin-bottom: 14px;">
+        <label for="json-file">Choose JSON file</label>
+        <input type="file" id="json-file" accept=".json,application/json">
       </div>
-      <div class="row">
-        <span id="live-status"></span>
-        &nbsp;&middot;&nbsp;
-        <span class="muted">Apps read: <a id="public-url" href="#" target="_blank"></a></span>
+      <div id="diff-summary" style="font-weight: 600; margin-bottom: 10px;"></div>
+      <div id="diff-wrap" class="table-wrap" style="display:none; margin-bottom: 14px;">
+        <table class="data-table">
+          <thead>
+            <tr><th>Change</th><th>Path</th><th>Live</th><th>New</th></tr>
+          </thead>
+          <tbody id="diff-body"></tbody>
+        </table>
       </div>
-    </section>
+      <div id="diff-more" style="color: var(--text-muted); font-size: 13px; margin-bottom: 14px; display:none;"></div>
+      <div class="search-bar">
+        <div class="field">
+          <label for="note">Release Note (optional)</label>
+          <input type="text" id="note" placeholder="e.g. Updated course boundary for spring event">
+        </div>
+        <button type="button" class="btn btn-primary" id="publish-button" disabled>Publish &amp; Make Live</button>
+      </div>
+    </div>
+  </main>
 
-    <section>
-      <h2>Versions</h2>
-      <table>
-        <thead>
-          <tr><th>Version</th><th>Uploaded</th><th>Note</th><th>Status</th><th></th></tr>
-        </thead>
-        <tbody id="versions-body"></tbody>
-      </table>
-    </section>
+  <script src="/admin/assets/admin.js"></script>
+  <script>
+    (function () {
+      Admin.renderHeader('config');
 
-    <section>
-      <h2>Publish a new version</h2>
-      <div class="row">
-        <input type="file" id="json-file" accept=".json,application/json"/>
-      </div>
-      <div id="diff-summary"></div>
-      <table id="diff-table">
-        <thead>
-          <tr><th>Change</th><th>Path</th><th>Live</th><th>New</th></tr>
-        </thead>
-        <tbody id="diff-body"></tbody>
-      </table>
-      <div id="diff-more"></div>
-      <div class="row" style="margin-top: 16px;">
-        <input type="text" id="note" placeholder="Note (optional), e.g. raised water station fee"/>
-        <button type="button" id="publish-button" disabled>Publish and make live</button>
-      </div>
-    </section>
-  </body>
+      const MAX_DIFF_ROWS = 300;
+      const state = { slug: 'app-parameters', live: null, upload: null, check: null };
+
+      function flatten(value, path, out) {
+        if (Array.isArray(value)) {
+          if (value.length === 0) { out[path] = '[]'; return out; }
+          value.forEach(function (item, i) {
+            const isNamed = item !== null && typeof item === 'object' && !Array.isArray(item) && typeof item.name === 'string';
+            flatten(item, path + '[' + i + ']' + (isNamed ? ' (' + item.name + ')' : ''), out);
+          });
+          return out;
+        }
+        if (value !== null && typeof value === 'object') {
+          const keys = Object.keys(value);
+          if (keys.length === 0) { out[path] = '{}'; return out; }
+          keys.forEach(function (k) {
+            flatten(value[k], path ? path + '.' + k : k, out);
+          });
+          return out;
+        }
+        out[path] = JSON.stringify(value);
+        return out;
+      }
+
+      function computeDiff(liveContent, newContent) {
+        const a = liveContent ? flatten(liveContent, '', {}) : {};
+        const b = flatten(newContent, '', {});
+        const keys = Array.from(new Set(Object.keys(a).concat(Object.keys(b)))).sort();
+        const rows = [];
+        keys.forEach(function (k) {
+          if (!(k in a)) rows.push({ type: 'added', path: k, live: '', next: b[k] });
+          else if (!(k in b)) rows.push({ type: 'removed', path: k, live: a[k], next: '' });
+          else if (a[k] !== b[k]) rows.push({ type: 'changed', path: k, live: a[k], next: b[k] });
+        });
+        return rows;
+      }
+
+      function clearUpload() {
+        state.upload = null;
+        state.check = null;
+        document.getElementById('json-file').value = '';
+        document.getElementById('diff-summary').textContent = '';
+        document.getElementById('diff-wrap').style.display = 'none';
+        document.getElementById('diff-body').innerHTML = '';
+        document.getElementById('diff-more').style.display = 'none';
+        document.getElementById('publish-button').disabled = true;
+      }
+
+      async function loadFile(slug) {
+        state.slug = slug;
+        clearUpload();
+        try {
+          const data = await Admin.api('GET', '/admin/api/config/' + slug);
+          state.live = data;
+          const liveEl = document.getElementById('live-status');
+          if (data.liveVersion) {
+            liveEl.textContent = 'Live: v' + data.liveVersion;
+            liveEl.className = 'badge badge-green';
+          } else {
+            liveEl.textContent = 'No live version';
+            liveEl.className = 'badge badge-amber';
+          }
+          const pubUrl = document.getElementById('public-url');
+          pubUrl.href = data.publicPath;
+          pubUrl.textContent = data.publicPath;
+
+          const tbody = document.getElementById('versions-body');
+          const versions = data.versions || [];
+          if (versions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No versions uploaded yet.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = versions.map(function (v) {
+            const when = v.uploadedAt ? new Date(v.uploadedAt).toLocaleString() : '';
+            const status = v.isLive
+              ? '<span class="badge badge-green">Live</span>'
+              : '<span class="badge badge-muted">Archived</span>';
+            const action = v.isLive
+              ? ''
+              : '<button type="button" class="btn btn-sm" data-activate="' + v.version + '">Make Live</button>';
+            return (
+              '<tr>' +
+                '<td><strong>v' + v.version + '</strong></td>' +
+                '<td>' + Admin.escapeHtml(when) + '</td>' +
+                '<td>' + Admin.escapeHtml(v.note || '') + '</td>' +
+                '<td>' + status + '</td>' +
+                '<td style="text-align:right;">' + action + '</td>' +
+              '</tr>'
+            );
+          }).join('');
+
+          tbody.querySelectorAll('[data-activate]').forEach(function (btn) {
+            btn.addEventListener('click', async function () {
+              const ver = btn.dataset.activate;
+              if (!confirm('Roll back ' + data.label + ' to version v' + ver + '?')) return;
+              try {
+                await Admin.api('POST', '/admin/api/config/' + slug + '/versions/' + ver + '/activate');
+                Admin.toast('Activated v' + ver, 'success');
+                loadFile(slug);
+              } catch (err) {
+                Admin.toast(err.message || 'Activation failed.', 'error');
+              }
+            });
+          });
+        } catch (err) {
+          Admin.toast(err.message || 'Could not load config versions.', 'error');
+        }
+      }
+
+      document.getElementById('file-select').addEventListener('change', function () {
+        loadFile(this.value);
+      });
+
+      document.getElementById('json-file').addEventListener('change', function (e) {
+        const file = e.target.files[0];
+        if (!file) { clearUpload(); return; }
+        const reader = new FileReader();
+        reader.onload = async function (ev) {
+          let parsed;
+          try {
+            parsed = JSON.parse(ev.target.result);
+          } catch (err) {
+            Admin.toast('Invalid JSON: ' + err.message, 'error');
+            return;
+          }
+          state.upload = { fileName: file.name, content: parsed };
+          try {
+            const check = await Admin.api('POST', '/admin/api/config/' + state.slug + '/check', { content: parsed });
+            state.check = check;
+            if (check.unchanged) {
+              document.getElementById('diff-summary').textContent = 'No changes compared to live v' + check.liveVersion + '.';
+              document.getElementById('diff-wrap').style.display = 'none';
+              document.getElementById('publish-button').disabled = true;
+              return;
+            }
+            let liveContent = null;
+            if (check.liveVersion) {
+              const liveDoc = await Admin.api('GET', '/admin/api/config/' + state.slug + '/versions/' + check.liveVersion);
+              liveContent = liveDoc.content;
+            }
+            const rows = computeDiff(liveContent, parsed);
+            document.getElementById('diff-summary').textContent =
+              rows.length + ' change' + (rows.length === 1 ? '' : 's') +
+              (check.liveVersion ? (' vs live v' + check.liveVersion) : ' (first version)');
+            const shown = rows.slice(0, MAX_DIFF_ROWS);
+            document.getElementById('diff-body').innerHTML = shown.map(function (r) {
+              return (
+                '<tr class="diff-' + r.type + '">' +
+                  '<td>' + r.type + '</td>' +
+                  '<td class="mono">' + Admin.escapeHtml(r.path) + '</td>' +
+                  '<td class="mono">' + Admin.escapeHtml(r.live) + '</td>' +
+                  '<td class="mono">' + Admin.escapeHtml(r.next) + '</td>' +
+                '</tr>'
+              );
+            }).join('');
+            document.getElementById('diff-wrap').style.display = 'block';
+            const more = document.getElementById('diff-more');
+            if (rows.length > MAX_DIFF_ROWS) {
+              more.textContent = 'Showing first ' + MAX_DIFF_ROWS + ' of ' + rows.length + ' changes.';
+              more.style.display = 'block';
+            } else {
+              more.style.display = 'none';
+            }
+            document.getElementById('publish-button').disabled = false;
+          } catch (err) {
+            Admin.toast(err.message || 'Validation failed.', 'error');
+            document.getElementById('publish-button').disabled = true;
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('publish-button').addEventListener('click', async function () {
+        if (!state.upload) return;
+        const btn = this;
+        btn.disabled = true;
+        btn.textContent = 'Publishing...';
+        try {
+          const res = await Admin.api('POST', '/admin/api/config/' + state.slug + '/versions', {
+            content: state.upload.content,
+            note: document.getElementById('note').value.trim(),
+          });
+          Admin.toast('Published v' + res.version + ' and made it live.', 'success');
+          document.getElementById('note').value = '';
+          loadFile(state.slug);
+        } catch (err) {
+          Admin.toast(err.message || 'Publish failed.', 'error');
+          btn.disabled = false;
+        } finally {
+          btn.textContent = 'Publish & Make Live';
+        }
+      });
+
+      loadFile(state.slug);
+    })();
+  </script>
+</body>
 </html>

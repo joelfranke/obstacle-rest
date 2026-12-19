@@ -401,6 +401,34 @@ async function expectUnauthorized() {
   console.log('Unauthenticated registration, timing, and result posts return 401.');
 }
 
+async function expectAdminAuth() {
+  const unauthChecks = [
+    ['GET', '/admin/api/analytics'],
+    ['GET', '/admin/api/obstacles'],
+    ['PUT', '/admin/api/obstacles'],
+    ['POST', '/registrationupdate'],
+    ['POST', '/scoringupdate'],
+    ['POST', '/groupupdate'],
+    ['POST', '/obstacle-import'],
+  ];
+  for (let i = 0; i < unauthChecks.length; i++) {
+    const [method, urlPath] = unauthChecks[i];
+    const res = await request(method, urlPath, { body: method === 'GET' ? undefined : {} });
+    if (res.status !== 401) {
+      throw new Error(method + ' ' + urlPath + ' without auth returned HTTP ' + res.status + ', expected 401.');
+    }
+  }
+  const authedAnalytics = await request('GET', '/admin/api/analytics', { token });
+  if (authedAnalytics.status !== 200) {
+    throw new Error('GET /admin/api/analytics with token returned HTTP ' + authedAnalytics.status + ', expected 200.');
+  }
+  const authedObstacles = await request('GET', '/admin/api/obstacles', { token });
+  if (authedObstacles.status !== 200) {
+    throw new Error('GET /admin/api/obstacles with token returned HTTP ' + authedObstacles.status + ', expected 200.');
+  }
+  console.log('Admin endpoints reject unauthenticated requests (401) and accept valid auth (200).');
+}
+
 function closeEnough(actual, expected) {
   return Math.abs(Number(actual) - expected) < 0.0001;
 }
@@ -810,6 +838,7 @@ async function runWritable(target, port) {
   }
   await checkHealth();
   await expectUnauthorized();
+  await expectAdminAuth();
   const obstacles = await ensureCourse();
   console.log('Using obstacles ' + obstacles.map((item) => item.sequence + ' ' + item.name).join(', ') + '.');
   await runEventDay(obstacles);

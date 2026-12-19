@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registrations — Goliathon Admin</title>
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+</head>
+<body>
+  <main class="admin-main">
+    <div class="page-header">
+      <div>
+        <h1>Registrations</h1>
+        <p>Search participants by last name, birthday, or bib number and edit their details.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <form id="search-form" class="search-bar">
+        <div class="field">
+          <label for="search-lastname">Last Name</label>
+          <input id="search-lastname" type="search" placeholder="e.g. Smith">
+        </div>
+        <div class="field">
+          <label for="search-bday">Birthday</label>
+          <input id="search-bday" type="date">
+        </div>
+        <div class="field" style="max-width: 160px;">
+          <label for="search-bib">Bib #</label>
+          <input id="search-bib" type="number" placeholder="e.g. 1042">
+        </div>
+        <button type="submit" class="btn btn-primary">Search</button>
+        <button type="button" class="btn" id="clear-btn">Clear</button>
+      </form>
+    </div>
+
+    <div class="card" id="results-card" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 class="card-title" style="margin:0;" id="results-heading">Results</h2>
+        <button type="button" class="btn btn-sm" id="refresh-btn">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Bib #</th>
+              <th>Team</th>
+              <th>Gender</th>
+              <th>Birthday</th>
+              <th>Group</th>
+              <th>Heat</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="results-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="/admin/assets/admin.js"></script>
+  <script>
+    (function () {
+      Admin.renderHeader('registrations');
+
+      let lastQuery = null;
+      let currentRows = [];
+
+      function formatDateForApi(isoDate) {
+        if (!isoDate) return '';
+        const d = new Date(isoDate + 'T00:00:00');
+        return d.toLocaleDateString('en-US');
+      }
+
+      async function runSearch(query) {
+        lastQuery = query;
+        try {
+          const data = await Admin.api('GET', '/admin/api/participants' + query);
+          currentRows = data.participants || [];
+          renderTable();
+        } catch (err) {
+          Admin.toast(err.message || 'Search failed.', 'error');
+        }
+      }
+
+      function renderTable() {
+        const card = document.getElementById('results-card');
+        const tbody = document.getElementById('results-tbody');
+        const heading = document.getElementById('results-heading');
+        card.style.display = 'block';
+        heading.textContent = currentRows.length + ' Participant' + (currentRows.length === 1 ? '' : 's');
+
+        if (currentRows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No participants found.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = currentRows.map(function (p, idx) {
+          return (
+            '<tr>' +
+              '<td><strong>' + Admin.escapeHtml((p.firstName || '') + ' ' + (p.lastName || '')) + '</strong></td>' +
+              '<td>' + Admin.escapeHtml(p.bibNo ?? '') + '</td>' +
+              '<td>' + Admin.escapeHtml(p.teamID || '') + '</td>' +
+              '<td>' + Admin.escapeHtml(p.gender || '') + '</td>' +
+              '<td>' + Admin.escapeHtml(p.birthdate || '') + '</td>' +
+              '<td>' + Admin.escapeHtml(p.group || '') + '</td>' +
+              '<td>' + Admin.escapeHtml(p.heat || '') + '</td>' +
+              '<td style="text-align:right;"><button type="button" class="btn btn-sm" data-edit-idx="' + idx + '">Edit</button></td>' +
+            '</tr>'
+          );
+        }).join('');
+
+        tbody.querySelectorAll('[data-edit-idx]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            openEditModal(currentRows[Number(btn.dataset.editIdx)]);
+          });
+        });
+      }
+
+      function openEditModal(p) {
+        const e = Admin.escapeHtml;
+        const body =
+          '<form id="edit-reg-form" class="form-grid">' +
+            '<div class="field">' +
+              '<label for="edit-bib">Bib #</label>' +
+              '<input id="edit-bib" type="number" value="' + e(p.bibNo ?? '') + '">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="edit-team">Team</label>' +
+              '<input id="edit-team" type="text" value="' + e(p.teamID || '') + '">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="edit-gender">Gender</label>' +
+              '<select id="edit-gender">' +
+                '<option value="M"' + (p.gender === 'M' ? ' selected' : '') + '>Male (M)</option>' +
+                '<option value="F"' + (p.gender === 'F' ? ' selected' : '') + '>Female (F)</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="edit-bday">Birthday</label>' +
+              '<input id="edit-bday" type="text" value="' + e(p.birthdate || '') + '" placeholder="M/D/YYYY">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="edit-group">Age Group</label>' +
+              '<input id="edit-group" type="text" value="' + e(p.group || '') + '">' +
+            '</div>' +
+          '</form>';
+        const footer =
+          '<button type="button" class="btn" onclick="Admin.closeModal()">Cancel</button>' +
+          '<button type="button" class="btn btn-primary" id="save-reg-btn">Save Changes</button>';
+
+        Admin.openModal('Edit ' + (p.firstName || '') + ' ' + (p.lastName || ''), body, footer);
+
+        document.getElementById('save-reg-btn').addEventListener('click', async function () {
+          const btn = this;
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          try {
+            await Admin.api('PUT', '/admin/api/participants/' + encodeURIComponent(p._id), {
+              bibNo: document.getElementById('edit-bib').value.trim(),
+              teamID: document.getElementById('edit-team').value.trim(),
+              gender: document.getElementById('edit-gender').value,
+              birthdate: document.getElementById('edit-bday').value.trim(),
+              group: document.getElementById('edit-group').value.trim(),
+            });
+            Admin.closeModal();
+            Admin.toast('Registration updated.', 'success');
+            if (lastQuery) runSearch(lastQuery);
+          } catch (err) {
+            Admin.toast(err.message || 'Update failed.', 'error');
+            btn.disabled = false;
+            btn.textContent = 'Save Changes';
+          }
+        });
+      }
+
+      document.getElementById('search-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const bib = document.getElementById('search-bib').value.trim();
+        const last = document.getElementById('search-lastname').value.trim();
+        const bday = document.getElementById('search-bday').value;
+
+        if (bib) {
+          runSearch('?bibNo=' + encodeURIComponent(bib));
+        } else if (last) {
+          runSearch('?lastName=' + encodeURIComponent(last));
+        } else if (bday) {
+          runSearch('?bday=' + encodeURIComponent(formatDateForApi(bday)));
+        } else {
+          Admin.toast('Enter a last name, birthday, or bib number.', 'info');
+        }
+      });
+
+      document.getElementById('clear-btn').addEventListener('click', function () {
+        document.getElementById('search-lastname').value = '';
+        document.getElementById('search-bday').value = '';
+        document.getElementById('search-bib').value = '';
+        document.getElementById('results-card').style.display = 'none';
+      });
+
+      document.getElementById('refresh-btn').addEventListener('click', function () {
+        if (lastQuery) runSearch(lastQuery);
+      });
+    })();
+  </script>
+</body>
+</html>

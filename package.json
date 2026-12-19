@@ -12,7 +12,9 @@
     "test:event:local": "node scripts/event-day-check.js --target local",
     "test:event:dev": "node scripts/event-day-check.js --target dev",
     "test:event:prod": "node scripts/event-day-check.js --target prod",
-    "test:event:prove-node": "node scripts/event-day-check.js --prove-node"
+    "test:event:prove-node": "node scripts/event-day-check.js --prove-node",
+    "db:copy-prod": "node scripts/copy-prod-db.js",
+    "db:copy-prod:force": "node scripts/copy-prod-db.js --force"
   },
   "engines": {
     "node": ">=20.19.0"

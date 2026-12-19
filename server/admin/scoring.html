@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scoring &amp; Corrections — Goliathon Admin</title>
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+</head>
+<body>
+  <main class="admin-main">
+    <div class="page-header">
+      <div>
+        <h1>Scoring &amp; Corrections</h1>
+        <p>Look up a participant by bib number to edit obstacle results or age group &amp; gender.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <form id="bib-form" class="search-bar">
+        <div class="field" style="max-width: 240px;">
+          <label for="bib-input">Bib Number</label>
+          <input id="bib-input" type="number" placeholder="e.g. 1042" required autofocus>
+        </div>
+        <button type="submit" class="btn btn-primary">Look Up Bib</button>
+      </form>
+    </div>
+
+    <div id="athlete-section" style="display:none; margin-top: 20px;">
+      <div class="card">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+          <div>
+            <h2 class="card-title" style="margin:0;" id="athlete-name">—</h2>
+            <p style="margin:4px 0 0; color:var(--text-muted); font-size:14px;" id="athlete-meta">—</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div style="text-align:right;">
+              <div class="stat-label">Score</div>
+              <div style="font-size:28px; font-weight:700;" id="athlete-score">—</div>
+            </div>
+            <button type="button" class="btn btn-sm" id="edit-group-btn">Edit Group / Gender</button>
+            <button type="button" class="btn btn-sm" id="refresh-bib-btn">Refresh</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Obstacle Attempts</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Obstacle</th>
+                <th>Tier</th>
+                <th>Success</th>
+                <th>Count Score</th>
+                <th>Points</th>
+                <th>Time</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="results-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/admin/assets/admin.js"></script>
+  <script>
+    (function () {
+      Admin.renderHeader('scoring');
+
+      let currentBib = null;
+      let currentScore = null;
+      let currentResults = [];
+      let obstacleMap = {};
+
+      async function loadObstacles() {
+        try {
+          const data = await Admin.api('GET', '/admin/api/obstacles');
+          obstacleMap = {};
+          (data.obstacles || []).forEach(function (o) {
+            if (o.sequence != null) obstacleMap[o.sequence] = o.name;
+          });
+        } catch (e) {
+          // non-fatal
+        }
+      }
+
+      async function lookupBib(bib) {
+        currentBib = bib;
+        try {
+          const [scoreData, resData] = await Promise.all([
+            Admin.api('GET', '/scoring?bibNo=' + encodeURIComponent(bib)),
+            Admin.api('GET', '/results/' + encodeURIComponent(bib)),
+          ]);
+          currentScore = (scoreData.participantScores && scoreData.participantScores[0]) || null;
+          currentResults = resData.participantResults || [];
+
+          if (!currentScore && currentResults.length === 0) {
+            Admin.toast('No scoring data found for bib #' + bib, 'info');
+            document.getElementById('athlete-section').style.display = 'none';
+            return;
+          }
+          renderAthlete();
+        } catch (err) {
+          Admin.toast(err.message || 'Lookup failed.', 'error');
+        }
+      }
+
+      function renderAthlete() {
+        document.getElementById('athlete-section').style.display = 'block';
+        const s = currentScore;
+        if (s) {
+          const name = (s.firstName || '') + ' ' + (s.lastName || '');
+          const team = s.teamID ? ' (' + s.teamID + ')' : '';
+          document.getElementById('athlete-name').textContent = name + team + ' — Bib #' + currentBib;
+          const genderLabel = s.gender === 'M' ? 'Male' : s.gender === 'F' ? 'Female' : (s.gender || '—');
+          document.getElementById('athlete-meta').textContent =
+            'Gender: ' + genderLabel +
+            ' · Group: ' + (s.group || '—') +
+            ' · Overall Rank: ' + (s.rank || '—') + '/' + (s.rankCount || '—') +
+            ' · Group Rank: ' + (s.groupRank || '—') + '/' + (s.groupRankCount || '—');
+          document.getElementById('athlete-score').textContent = Math.round(s.score || 0);
+          document.getElementById('edit-group-btn').style.display = 'inline-flex';
+        } else {
+          document.getElementById('athlete-name').textContent = 'Bib #' + currentBib;
+          document.getElementById('athlete-meta').textContent = 'No summary score record yet.';
+          document.getElementById('athlete-score').textContent = '—';
+          document.getElementById('edit-group-btn').style.display = 'none';
+        }
+
+        const tbody = document.getElementById('results-tbody');
+        if (currentResults.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No obstacle attempts recorded.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = currentResults.map(function (r, idx) {
+          const obstName = obstacleMap[r.obstID] ? (r.obstID + '. ' + obstacleMap[r.obstID]) : ('#' + r.obstID);
+          const okBadge = r.success
+            ? '<span class="badge badge-green">Success</span>'
+            : '<span class="badge badge-red">Failed</span>';
+          const countBadge = r.countScore
+            ? '<span class="badge badge-blue">Yes</span>'
+            : '<span class="badge badge-muted">No</span>';
+          return (
+            '<tr>' +
+              '<td><strong>' + Admin.escapeHtml(obstName) + '</strong></td>' +
+              '<td>G' + Admin.escapeHtml(r.tier) + '</td>' +
+              '<td>' + okBadge + '</td>' +
+              '<td>' + countBadge + '</td>' +
+              '<td>' + Admin.escapeHtml(r.points ?? 0) + '</td>' +
+              '<td>' + Admin.escapeHtml(r.deviceTime || '') + '</td>' +
+              '<td style="text-align:right;"><button type="button" class="btn btn-sm" data-res-idx="' + idx + '">Edit</button></td>' +
+            '</tr>'
+          );
+        }).join('');
+
+        tbody.querySelectorAll('[data-res-idx]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            openResultModal(currentResults[Number(btn.dataset.resIdx)]);
+          });
+        });
+      }
+
+      function openResultModal(r) {
+        const body =
+          '<form id="edit-res-form" class="form-grid">' +
+            '<div class="field">' +
+              '<label for="res-obst">Obstacle #</label>' +
+              '<input id="res-obst" type="number" value="' + Admin.escapeHtml(r.obstID) + '">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="res-tier">Tier</label>' +
+              '<select id="res-tier">' +
+                '<option value="1"' + (Number(r.tier) === 1 ? ' selected' : '') + '>G1 (1 pt)</option>' +
+                '<option value="2"' + (Number(r.tier) === 2 ? ' selected' : '') + '>G2 (3 pts)</option>' +
+                '<option value="3"' + (Number(r.tier) === 3 ? ' selected' : '') + '>G3 (5 pts)</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="res-success">Success</label>' +
+              '<select id="res-success">' +
+                '<option value="true"' + (r.success ? ' selected' : '') + '>Yes (Success)</option>' +
+                '<option value="false"' + (!r.success ? ' selected' : '') + '>No (Failed)</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="res-count">Count Score?</label>' +
+              '<select id="res-count">' +
+                '<option value="true"' + (r.countScore ? ' selected' : '') + '>Yes</option>' +
+                '<option value="false"' + (!r.countScore ? ' selected' : '') + '>No</option>' +
+              '</select>' +
+            '</div>' +
+          '</form>';
+        const footer =
+          '<button type="button" class="btn" onclick="Admin.closeModal()">Cancel</button>' +
+          '<button type="button" class="btn btn-primary" id="save-res-btn">Save Result</button>';
+
+        Admin.openModal('Edit Obstacle Attempt', body, footer);
+
+        document.getElementById('save-res-btn').addEventListener('click', async function () {
+          const btn = this;
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          try {
+            await Admin.api('PUT', '/admin/api/results/' + encodeURIComponent(r._id), {
+              bibNo: currentBib,
+              obstID: Number(document.getElementById('res-obst').value),
+              tier: Number(document.getElementById('res-tier').value),
+              success: document.getElementById('res-success').value === 'true',
+              countScore: document.getElementById('res-count').value === 'true',
+            });
+            Admin.closeModal();
+            Admin.toast('Result updated and score recalculated.', 'success');
+            setTimeout(function () { lookupBib(currentBib); }, 500);
+          } catch (err) {
+            Admin.toast(err.message || 'Update failed.', 'error');
+            btn.disabled = false;
+            btn.textContent = 'Save Result';
+          }
+        });
+      }
+
+      document.getElementById('edit-group-btn').addEventListener('click', function () {
+        if (!currentScore) return;
+        const s = currentScore;
+        const body =
+          '<form class="form-grid">' +
+            '<div class="field">' +
+              '<label for="grp-gender">Gender</label>' +
+              '<select id="grp-gender">' +
+                '<option value="M"' + (s.gender === 'M' ? ' selected' : '') + '>Male (M)</option>' +
+                '<option value="F"' + (s.gender === 'F' ? ' selected' : '') + '>Female (F)</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="grp-group">Age Group</label>' +
+              '<input id="grp-group" type="text" value="' + Admin.escapeHtml(s.group || '') + '">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="grp-team">Team</label>' +
+              '<input id="grp-team" type="text" value="' + Admin.escapeHtml(s.teamID || '') + '">' +
+            '</div>' +
+          '</form>';
+        const footer =
+          '<button type="button" class="btn" onclick="Admin.closeModal()">Cancel</button>' +
+          '<button type="button" class="btn btn-primary" id="save-grp-btn">Save</button>';
+
+        Admin.openModal('Edit Group & Gender', body, footer);
+
+        document.getElementById('save-grp-btn').addEventListener('click', async function () {
+          const btn = this;
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          try {
+            await Admin.api('PUT', '/admin/api/scores/' + encodeURIComponent(s._id), {
+              bibNo: currentBib,
+              gender: document.getElementById('grp-gender').value,
+              group: document.getElementById('grp-group').value.trim(),
+              teamID: document.getElementById('grp-team').value.trim(),
+            });
+            Admin.closeModal();
+            Admin.toast('Group updated.', 'success');
+            setTimeout(function () { lookupBib(currentBib); }, 500);
+          } catch (err) {
+            Admin.toast(err.message || 'Update failed.', 'error');
+            btn.disabled = false;
+            btn.textContent = 'Save';
+          }
+        });
+      });
+
+      document.getElementById('bib-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const bib = document.getElementById('bib-input').value.trim();
+        if (bib) lookupBib(bib);
+      });
+
+      document.getElementById('refresh-bib-btn').addEventListener('click', function () {
+        if (currentBib) lookupBib(currentBib);
+      });
+
+      loadObstacles();
+    })();
+  </script>
+</body>
+</html>

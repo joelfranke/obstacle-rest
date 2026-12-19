@@ -16,6 +16,8 @@ module.exports = function registerLegacyRoutes(app, deps) {
 
   // Auth + scoring handlers are functions with closures over the legacy models inside src/app.js.
   var checkAuth = deps.checkAuth;
+  var requireAdminApi = deps.requireAdminApi || function (req, res, next) { next(); };
+  var isAdminRequest = deps.isAdminRequest;
   var updateScore = deps.updateScore;
   var logEvent = deps.logEvent;
   var logTime = deps.logTime;
@@ -1399,7 +1401,7 @@ app.get('/teams', (req, res) => {
 })
 
 //should be PUT /registration
-app.post('/registrationupdate', (req, res) => {
+app.post('/registrationupdate', requireAdminApi, (req, res) => {
 	var body = req.body
 
 
@@ -1434,7 +1436,7 @@ app.post('/registrationupdate', (req, res) => {
 	})
 })
 
-app.post('/scoringupdate', (req, res) => {
+app.post('/scoringupdate', requireAdminApi, (req, res) => {
 	var body = req.body
 	//calculate points
 	var points = 0
@@ -1469,7 +1471,7 @@ app.post('/scoringupdate', (req, res) => {
 	})
 })
 
-app.post('/groupupdate', (req, res) => {
+app.post('/groupupdate', requireAdminApi, (req, res) => {
 	var body = req.body
 	var update = {'gender':body.gender,'group': body.group}
 
@@ -1496,16 +1498,7 @@ function hasNoDeviceTime(field) {
 	return { [field + '.deviceTime']: { $in: [null, ''] } };
 }
 
-app.get('/endofracebutton', (req, res) => {
-	var key = req.query.k
-
-	if (key !==undefined) {
-		var tokenCheck = checkAuth(key);
-		tokenCheck.then((token) => {
-
-				if (token ===false){
-					return res.status(401).send(invalidToken);
-				} else {
+app.get('/endofracebutton', requireAdminApi, (req, res) => {
 					var closedAt = raceCloseTimestamp();
 					var scoreUpdate = { progress: 'Course Complete', next: 99.0 };
 					var obstacleCount = Number(process.env.totalObstacleCount);
@@ -1540,15 +1533,6 @@ app.get('/endofracebutton', (req, res) => {
 						console.log(e);
 						return res.status(500).send(e);
 					})
-				}
-		}).catch((e) => {
-			res.status(500).send(e);
-			})
-
-		;}
-		else {
-		return res.status(401).send(invalidToken);
-	}
 })
 
 app.get('/analytics', (req, res) => {
@@ -1599,7 +1583,7 @@ Participant.countDocuments({}).then((registrations) => {
 				})
 })
 
-app.post('/obstacle-import', (req, res) => {
+function importObstaclesHandler(req, res) {
 	var body = req.body;
 	var obstacleList = body.obstacle;
 
@@ -1654,7 +1638,9 @@ app.post('/obstacle-import', (req, res) => {
 		console.log('Something went wrong trying to import obstacles.');
 		res.status(500).send(e);
 	});
-})
+}
+
+app.post('/obstacle-import', requireAdminApi, importObstaclesHandler);
 
 app.get('/obstacle-details', (req, res) => {
 obstacles.find({}).then((obstacle) => {
@@ -1663,5 +1649,7 @@ obstacles.find({}).then((obstacle) => {
 	res.status(500).send(e);
 	})
 })
+
+return { importObstaclesHandler };
 }
 
