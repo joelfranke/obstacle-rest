@@ -91,23 +91,20 @@ module.exports = function registerAdminRoutes(app, deps) {
     next();
   });
 
-  // Registration fields (gender, group, team) live on both the participant and the score record.
-  // updateScore() only copies them when a score record is first created, so this copies them
-  // across explicitly and then recalculates the score.
+  // Registration fields (gender, group, team) and isDavid live on both the participant and the score
+  // record. updateScore() only copies the registration fields when a score record is first created,
+  // so this copies them across explicitly and then recalculates the score.
   async function syncParticipantToScore(bibNo) {
     if (bibNo === undefined || bibNo === null || bibNo === '') return;
     const participant = await Participant.findOne({ bibNo: Number(bibNo) }).lean();
     if (!participant) return;
-    await Scoring.updateMany(
-      { bibNo: Number(bibNo) },
-      {
-        $set: {
-          gender: participant.gender,
-          group: participant.group,
-          teamID: participant.teamID || null,
-        },
-      }
-    );
+    const scoreUpdate = {
+      gender: participant.gender,
+      group: participant.group,
+      teamID: participant.teamID || null,
+    };
+    if (typeof participant.isDavid === 'boolean') scoreUpdate.isDavid = participant.isDavid;
+    await Scoring.updateMany({ bibNo: Number(bibNo) }, { $set: scoreUpdate });
     await updateScore(Number(bibNo));
   }
 
@@ -236,13 +233,17 @@ module.exports = function registerAdminRoutes(app, deps) {
     res.json({ message: 'updated', result: doc });
   }));
 
-  // Update gender / group / team. Writes to the participant (source of truth), then syncs the score.
+  // Update gender / group / team / isDavid. Writes to the participant (source of truth), then syncs the score.
   router.put('/api/scores/:id', handle(async (req, res) => {
     const body = req.body || {};
+    if (body.isDavid !== undefined && typeof body.isDavid !== 'boolean') {
+      return res.status(400).json({ message: 'isDavid must be a boolean.' });
+    }
     const score = await Scoring.findById(req.params.id).lean();
     if (!score) return res.status(404).json({ message: 'Score record not found.' });
 
     const participantUpdate = {};
+    if (body.isDavid !== undefined) participantUpdate.isDavid = body.isDavid;
     if (body.gender !== undefined) participantUpdate.gender = body.gender;
     if (body.group !== undefined) participantUpdate.group = body.group;
     if (body.teamID !== undefined) {

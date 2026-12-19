@@ -13,6 +13,8 @@ tags:
   description: "Event course information including obstacle definitions"
 - name: "scores"
   description: "Retrieve individual and aggregated results at individual and team levels"
+- name: "admin"
+  description: "Admin portal endpoints. Require an authenticated admin session cookie, issued by POST /admin/api/login."
 schemes:
 - "https"
 - "http"
@@ -263,6 +265,44 @@ paths:
               $ref: '#/definitions/obstacles'
         "400":
           $ref: "#/components/responses/BadRequest"
+  /admin/api/scores/{id}:
+    put:
+      tags:
+      - "admin"
+      summary: "Update a participant's gender, age group, team, and/or David status from their score record"
+      description: "Looks up the score record by its database _id, writes the supplied fields to every participant with that bibNo (the participant is the source of truth), copies gender, group, teamID, and isDavid back onto the score record, then recalculates the score and team score. Omitted fields are left unchanged. Requires an authenticated admin session."
+      consumes:
+      - "application/json"
+      produces:
+      - "application/json"
+      parameters:
+      - in: "path"
+        name: "id"
+        description: "The database _id of the score record"
+        required: true
+        type: "string"
+      - in: "body"
+        name: "body"
+        required: true
+        schema:
+          $ref: '#/definitions/adminScoreUpdate'
+      responses:
+        "200":
+          description: "The updated score record"
+          schema:
+            type: "object"
+            properties:
+              message:
+                type: "string"
+                example: "updated"
+              score:
+                $ref: '#/definitions/participantScores'
+        "400":
+          description: "isDavid was supplied but is not a boolean."
+        "401":
+          description: "No valid admin session."
+        "404":
+          description: "Score record not found."
 
 securityDefinitions:
   api_key:
@@ -270,6 +310,21 @@ securityDefinitions:
     name: "k"
     in: "header"
 definitions:
+  adminScoreUpdate:
+    type: "object"
+    properties:
+      gender:
+        type: "string"
+        description: "ENUM [M,F]"
+      group:
+        type: "string"
+        description: "Age group"
+      teamID:
+        type: "string"
+        description: "Team name. An empty string clears the team."
+      isDavid:
+        type: "boolean"
+        description: "Manually set the participant's David status. Must be a JSON boolean."
   results:
     type: "object"
     properties:
@@ -376,6 +431,7 @@ definitions:
         type: "string"
       isDavid:
         type: "boolean"
+        description: "True until the participant records a result that is a failure, not G3, or outside the course time limit. Can be set manually via PUT /admin/api/scores/{id}."
       waiver:
         type: "boolean"
       g8:
@@ -446,6 +502,7 @@ definitions:
         type: "string"
       isDavid:
         type: "boolean"
+        description: "Copied from the participant record on each score update."
       g8:
         type: "boolean"
       group:

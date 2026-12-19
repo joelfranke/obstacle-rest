@@ -11,7 +11,7 @@
     <div class="page-header">
       <div>
         <h1>Scoring &amp; Corrections</h1>
-        <p>Look up a participant by bib number to edit obstacle results or age group &amp; gender.</p>
+        <p>Look up a participant by bib number to edit obstacle results, age group &amp; gender, or David status.</p>
       </div>
     </div>
 
@@ -37,7 +37,7 @@
               <div class="stat-label">Score</div>
               <div style="font-size:28px; font-weight:700;" id="athlete-score">—</div>
             </div>
-            <button type="button" class="btn btn-sm" id="edit-group-btn">Edit Group / Gender</button>
+            <button type="button" class="btn btn-sm" id="edit-group-btn">Edit Group / Gender / David</button>
             <button type="button" class="btn btn-sm" id="refresh-bib-btn">Refresh</button>
           </div>
         </div>
@@ -119,6 +119,7 @@
           document.getElementById('athlete-meta').textContent =
             'Gender: ' + genderLabel +
             ' · Group: ' + (s.group || '—') +
+            ' · David: ' + (s.isDavid === true ? 'Yes' : s.isDavid === false ? 'No' : '—') +
             ' · Overall Rank: ' + (s.rank || '—') + '/' + (s.rankCount || '—') +
             ' · Group Rank: ' + (s.groupRank || '—') + '/' + (s.groupRankCount || '—');
           document.getElementById('athlete-score').textContent = Math.round(s.score || 0);
@@ -243,12 +244,19 @@
               '<label for="grp-team">Team</label>' +
               '<input id="grp-team" type="text" value="' + Admin.escapeHtml(s.teamID || '') + '">' +
             '</div>' +
+            '<div class="field">' +
+              '<label for="grp-david">David?</label>' +
+              '<select id="grp-david">' +
+                '<option value="true"' + (s.isDavid === true ? ' selected' : '') + '>Yes</option>' +
+                '<option value="false"' + (s.isDavid !== true ? ' selected' : '') + '>No</option>' +
+              '</select>' +
+            '</div>' +
           '</form>';
         const footer =
           '<button type="button" class="btn" onclick="Admin.closeModal()">Cancel</button>' +
           '<button type="button" class="btn btn-primary" id="save-grp-btn">Save</button>';
 
-        Admin.openModal('Edit Group & Gender', body, footer);
+        Admin.openModal('Edit Group, Gender & David Status', body, footer);
 
         document.getElementById('save-grp-btn').addEventListener('click', async function () {
           const btn = this;
@@ -260,9 +268,10 @@
               gender: document.getElementById('grp-gender').value,
               group: document.getElementById('grp-group').value.trim(),
               teamID: document.getElementById('grp-team').value.trim(),
+              isDavid: document.getElementById('grp-david').value === 'true',
             });
             Admin.closeModal();
-            Admin.toast('Group updated.', 'success');
+            Admin.toast('Participant updated.', 'success');
             setTimeout(function () { lookupBib(currentBib); }, 500);
           } catch (err) {
             Admin.toast(err.message || 'Update failed.', 'error');
